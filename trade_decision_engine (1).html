@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trade Decision Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#12151C; --panel:#1B2029; --line:#2A3140; --text:#E8EAED; --muted:#8891A3;
+    --go:#4ADE80; --go-dim:#4ADE8022; --caution:#F5A623; --caution-dim:#F5A62322;
+    --stop:#EF4444; --stop-dim:#EF444422;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 18px 90px;}
+  h1{font-family:'Space Grotesk',sans-serif;font-size:21px;font-weight:600;margin:0 0 4px;}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 24px;}
+  .verdict{
+    padding:28px 20px;background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    text-align:center;margin-bottom:22px;
+  }
+  .verdict .tag{
+    display:inline-block;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:26px;
+    padding:6px 22px;border-radius:10px;margin-bottom:10px;letter-spacing:.02em;
+  }
+  .tag.go{background:var(--go-dim);color:var(--go);} .tag.stop{background:var(--stop-dim);color:var(--stop);} .tag.caution{background:var(--caution-dim);color:var(--caution);}
+  .verdict .reasons{font-size:12.5px;color:var(--muted);text-align:left;margin-top:12px;line-height:1.7;}
+  .verdict .reasons b{color:var(--text);}
+
+  section{margin-bottom:20px;}
+  .section-title{font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:600;margin-bottom:10px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;}
+  .gate-row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);}
+  .gate-row:first-child{border-top:none;}
+  .gate-row label{font-size:13.5px;}
+  .toggle{position:relative;width:42px;height:24px;background:#2A3140;border-radius:20px;cursor:pointer;flex-shrink:0;transition:background .15s;}
+  .toggle.on{background:var(--go);}
+  .toggle .dot{position:absolute;top:2px;left:2px;width:20px;height:20px;background:var(--text);border-radius:50%;transition:transform .15s;}
+  .toggle.on .dot{transform:translateX(18px);background:#0B1610;}
+  select{background:#0000004d;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font-family:'Inter',sans-serif;font-size:13px;}
+
+  .agent-grid{display:flex;flex-direction:column;gap:0;}
+  .agent-row{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);gap:10px;}
+  .agent-row:first-child{border-top:none;}
+  .agent-row .name{font-size:13px;flex:1;}
+  .seg{display:flex;background:#00000033;border-radius:8px;overflow:hidden;border:1px solid var(--line);}
+  .seg button{background:none;border:none;color:var(--muted);padding:6px 10px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;}
+  .seg button.active.buy{background:var(--go-dim);color:var(--go);}
+  .seg button.active.sell{background:var(--stop-dim);color:var(--stop);}
+  .seg button.active.wait{background:#8891A322;color:var(--muted);}
+
+  .tally{display:flex;gap:10px;margin-top:14px;}
+  .tally .t{flex:1;text-align:center;padding:8px;border-radius:8px;background:#00000033;}
+  .tally .t .n{font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:600;}
+  .tally .t .l{font-size:10px;color:var(--muted);text-transform:uppercase;}
+
+  .field-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .field{display:flex;flex-direction:column;gap:5px;}
+  .field label{font-size:12px;color:var(--muted);}
+  .field input{background:#0000004d;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:13px;}
+  .field input:focus{outline:1px solid var(--go);}
+  .slider-row{margin-top:12px;}
+  .slider-row label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;}
+  input[type=range]{width:100%;accent-color:var(--go);}
+
+  .calc-out{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .calc-out .c{font-size:12px;color:var(--muted);}
+  .calc-out .c b{display:block;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:14.5px;font-weight:600;margin-top:2px;}
+  .calc-out .c b.bad{color:var(--stop);} .calc-out .c b.ok{color:var(--go);}
+
+  .save-row{margin-top:16px;display:flex;justify-content:flex-end;}
+  .save-row button{background:var(--go);color:#0B1610;border:none;border-radius:8px;padding:9px 18px;font-weight:600;font-size:13px;cursor:pointer;font-family:'Inter',sans-serif;}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:9px 18px;border-radius:20px;font-size:12.5px;opacity:0;transition:opacity .25s;pointer-events:none;}
+  .toast.show{opacity:1;}
+  .drop{border:1.5px dashed var(--line);border-radius:12px;padding:22px 16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;}
+  .drop:hover,.drop.drag{border-color:var(--muted);background:#ffffff05;}
+  .drop input{display:none;}
+  .drop .lbl{font-size:13.5px;color:var(--text);margin-bottom:4px;}
+  .drop .sub{font-size:12px;color:var(--muted);}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid #ffffff33;border-top-color:var(--text);border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:6px;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .bubble{padding:9px 13px;border-radius:12px;font-size:13.5px;line-height:1.5;max-width:88%;}
+  .bubble.user{align-self:flex-end;background:var(--go-dim);color:var(--text);}
+  .bubble.ai{align-self:flex-start;background:#00000033;color:var(--text);border:1px solid var(--line);}
+  .jentry{background:#00000033;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;}
+  .jentry .row1{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;}
+  .jentry .dir{font-family:'JetBrains Mono',monospace;font-weight:600;}
+  .jentry .dir.buy{color:var(--go);} .jentry .dir.sell{color:var(--stop);}
+  .jentry .meta{color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:11.5px;}
+  .jentry select{margin-left:8px;}
+  .jentry .del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px;padding:2px 6px;}
+  .jentry .del:hover{color:var(--stop);}
+  @media(max-width:480px){ .field-grid{grid-template-columns:1fr;} .calc-out{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Trade Decision Engine</h1>
+  <p class="sub">Manual checklist across your rule set — market gates, technical/SMC votes, and risk math. Not a live feed; you enter your own read.</p>
+
+  <div class="verdict" id="verdict">
+    <div class="tag caution" id="verdictTag">NO TRADE</div>
+    <div id="verdictHeadline" style="font-size:13.5px;color:var(--muted);">Fill in the checklist below to get a verdict.</div>
+    <div class="reasons" id="verdictReasons"></div>
+  </div>
+
+  <section>
+    <div class="section-title">Market gates</div>
+    <div class="card">
+      <div class="gate-row"><label>Spread acceptable</label><div class="toggle" data-gate="spread"><div class="dot"></div></div></div>
+      <div class="gate-row"><label>Volatility in normal range</label><div class="toggle" data-gate="volatility"><div class="dot"></div></div></div>
+      <div class="gate-row"><label>No high-impact news in next 60 min</label><div class="toggle" data-gate="news"><div class="dot"></div></div></div>
+      <div class="gate-row"><label>Session</label>
+        <select id="session">
+          <option>London</option><option>New York</option><option>London/NY overlap</option><option>Tokyo</option><option>Sydney</option><option>Off-hours / thin</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-title">Chart screenshot</div>
+    <div class="card">
+      <div class="drop" id="drop">
+        <input type="file" id="chartInput" accept="image/*">
+        <div class="lbl" id="dropLbl">Drop a chart screenshot here, or tap to choose one</div>
+        <div class="sub">Trend, support/resistance, and candlestick read — one input among many, not a signal</div>
+      </div>
+      <img id="chartPreview" style="display:none;max-width:100%;border-radius:10px;margin-top:12px;border:1px solid var(--line);">
+      <div class="save-row" id="analyzeRow" style="display:none;"><button id="analyzeBtn">Analyze chart</button></div>
+      <div id="analysisOut" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;line-height:1.6;color:var(--text);"></div>
+
+      <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line);">
+        <div class="section-title" style="margin-bottom:8px;">Chat about it</div>
+        <div id="chatLog" style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="chatInput2" placeholder="Ask about this chart or your setup…" style="flex:1;background:#0000004d;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px 12px;font-family:'Inter',sans-serif;font-size:13.5px;">
+          <button id="chatSendBtn" style="background:var(--go);color:#0B1610;border:none;border-radius:8px;padding:0 16px;font-weight:600;font-size:13px;cursor:pointer;">Send</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-title">Technical &amp; Smart Money votes (20 agents)</div>
+    <div class="card">
+      <div class="agent-grid" id="agentGrid"></div>
+      <div class="tally" id="tally"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-title">Overall confidence</div>
+    <div class="card">
+      <div class="slider-row">
+        <label><span>Your conviction in this setup</span><span id="confVal">70%</span></label>
+        <input type="range" id="confidence" min="0" max="100" value="70">
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-title">Risk &amp; position sizing</div>
+    <div class="card">
+      <div class="field-grid">
+        <div class="field"><label>Account balance</label><input type="number" id="balance" step="0.01"></div>
+        <div class="field"><label>Risk this trade (%)</label><input type="number" id="riskPct" step="0.1" value="1"></div>
+        <div class="field"><label>Entry price</label><input type="number" id="entry" step="0.00001"></div>
+        <div class="field"><label>Stop loss price</label><input type="number" id="stop" step="0.00001"></div>
+        <div class="field"><label>Take profit price</label><input type="number" id="target" step="0.00001"></div>
+        <div class="field"><label>Direction</label>
+          <select id="direction"><option value="buy">Buy</option><option value="sell">Sell</option></select>
+        </div>
+        <div class="field"><label>Today's loss so far (%)</label><input type="number" id="lossToday" step="0.1" value="0"></div>
+        <div class="field"><label>Max daily loss limit (%)</label><input type="number" id="maxDailyLoss" step="0.1" value="3"></div>
+      </div>
+      <div class="calc-out" id="calcOut"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-title">Trade journal</div>
+    <div class="card">
+      <div class="tally" id="journalStats">
+        <div class="t"><div class="n" id="jTotal">0</div><div class="l">Logged</div></div>
+        <div class="t"><div class="n" id="jWinRate">—</div><div class="l">Win rate</div></div>
+        <div class="t"><div class="n" id="jAvgRR">—</div><div class="l">Avg R:R</div></div>
+      </div>
+      <div id="journalList" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"></div>
+      <div class="save-row"><button id="logTradeBtn">Log current setup</button></div>
+    </div>
+  </section>
+
+  <div class="save-row"><button id="saveBtn">Save &amp; evaluate</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const AGENTS = [
+  "Trend","Support & Resistance","RSI","MACD","Bollinger Bands","Fibonacci","Moving Average","Candlestick Pattern","Breakout","Chart Pattern",
+  "Liquidity","Order Block","Fair Value Gap","Break of Structure","Change of Character","Supply & Demand","Equal Highs/Lows","Mitigation Block","Premium/Discount","Market Structure"
+];
+
+let state = {
+  gates: {spread:false, volatility:false, news:false},
+  session: "London",
+  votes: Array(20).fill("wait"),
+  confidence: 70,
+  balance: 10000, riskPct: 1, entry:0, stop:0, target:0, direction:"buy",
+  lossToday: 0, maxDailyLoss: 3
+};
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 1600);
+}
+
+function renderGates(){
+  document.querySelectorAll('.toggle').forEach(el=>{
+    const g = el.dataset.gate;
+    el.classList.toggle('on', state.gates[g]);
+    el.onclick = ()=>{ state.gates[g] = !state.gates[g]; renderGates(); evaluate(); };
+  });
+  document.getElementById('session').value = state.session;
+  document.getElementById('session').onchange = e=>{ state.session = e.target.value; evaluate(); };
+}
+
+function renderAgents(){
+  const grid = document.getElementById('agentGrid');
+  grid.innerHTML = AGENTS.map((name,i)=>`
+    <div class="agent-row">
+      <div class="name">${name}</div>
+      <div class="seg" data-i="${i}">
+        <button data-v="buy">BUY</button>
+        <button data-v="wait">WAIT</button>
+        <button data-v="sell">SELL</button>
+      </div>
+    </div>
+  `).join('');
+  grid.querySelectorAll('.seg').forEach(seg=>{
+    const i = parseInt(seg.dataset.i);
+    seg.querySelectorAll('button').forEach(btn=>{
+      btn.classList.toggle('active', state.votes[i]===btn.dataset.v);
+      btn.classList.add(btn.dataset.v);
+      btn.onclick = ()=>{ state.votes[i]=btn.dataset.v; renderAgents(); evaluate(); };
+    });
+  });
+}
+
+function renderTally(){
+  const buy = state.votes.filter(v=>v==='buy').length;
+  const sell = state.votes.filter(v=>v==='sell').length;
+  const wait = state.votes.filter(v=>v==='wait').length;
+  document.getElementById('tally').innerHTML = `
+    <div class="t"><div class="n" style="color:var(--go)">${buy}</div><div class="l">Buy</div></div>
+    <div class="t"><div class="n" style="color:var(--stop)">${sell}</div><div class="l">Sell</div></div>
+    <div class="t"><div class="n" style="color:var(--muted)">${wait}</div><div class="l">Wait</div></div>
+  `;
+  return {buy, sell, wait};
+}
+
+function calcRisk(){
+  const bal = parseFloat(document.getElementById('balance').value)||0;
+  const riskPct = parseFloat(document.getElementById('riskPct').value)||0;
+  const entry = parseFloat(document.getElementById('entry').value)||0;
+  const stop = parseFloat(document.getElementById('stop').value)||0;
+  const target = parseFloat(document.getElementById('target').value)||0;
+  const dir = document.getElementById('direction').value;
+  const lossToday = parseFloat(document.getElementById('lossToday').value)||0;
+  const maxDailyLoss = parseFloat(document.getElementById('maxDailyLoss').value)||0;
+
+  const riskAmount = bal * (riskPct/100);
+  const stopDistance = Math.abs(entry - stop);
+  const rewardDistance = Math.abs(target - entry);
+  const rr = stopDistance>0 ? (rewardDistance/stopDistance) : 0;
+  // rough lot estimate assuming 1 lot = $10/pip-equivalent-per-unit-of-price-distance is instrument-specific,
+  // so we report risk-per-unit instead of a lot size that would require contract specs.
+  const unitsAffordable = stopDistance>0 ? (riskAmount/stopDistance) : 0;
+
+  const dailyLossBreached = lossToday >= maxDailyLoss;
+  const rrOk = rr >= 3;
+  const riskOk = riskPct <= 1.0001;
+
+  document.getElementById('calcOut').innerHTML = `
+    <div class="c">Risk amount<b>$${riskAmount.toFixed(2)}</b></div>
+    <div class="c">Risk:Reward<b class="${rrOk?'ok':'bad'}">1:${rr.toFixed(2)}</b></div>
+    <div class="c">Position size (units)<b>${unitsAffordable.toFixed(2)}</b></div>
+    <div class="c">Daily loss used<b class="${dailyLossBreached?'bad':'ok'}">${lossToday}% / ${maxDailyLoss}%</b></div>
+  `;
+
+  return {bal, riskPct, entry, stop, target, dir, rr, rrOk, riskOk, dailyLossBreached, riskAmount};
+}
+
+function evaluate(){
+  const {buy, sell, wait} = renderTally();
+  const risk = calcRisk();
+  const conf = state.confidence;
+
+  const gatesPassed = state.gates.spread && state.gates.volatility && state.gates.news;
+  const majority = buy > sell ? 'buy' : (sell > buy ? 'sell' : 'none');
+  const majorityCount = Math.max(buy, sell);
+  const agreementPct = majorityCount / AGENTS.length;
+  const agreementOk = agreementPct >= 0.8 && majority !== 'none';
+  const confOk = conf >= 90;
+
+  const reasons = [];
+  if(!state.gates.spread) reasons.push("Spread gate not confirmed");
+  if(!state.gates.volatility) reasons.push("Volatility gate not confirmed");
+  if(!state.gates.news) reasons.push("News gate not confirmed (or high-impact news pending)");
+  if(!agreementOk) reasons.push(`Vote agreement only ${(agreementPct*100).toFixed(0)}% (need ≥80%)`);
+  if(!confOk) reasons.push(`Confidence ${conf}% (need ≥90%)`);
+  if(!risk.rrOk) reasons.push(`Risk:Reward 1:${risk.rr.toFixed(2)} (need ≥1:3)`);
+  if(!risk.riskOk) reasons.push(`Risk per trade ${risk.riskPct}% (max 1%)`);
+  if(risk.dailyLossBreached) reasons.push("Daily loss limit already reached");
+
+  const tag = document.getElementById('verdictTag');
+  const headline = document.getElementById('verdictHeadline');
+  const reasonsEl = document.getElementById('verdictReasons');
+
+  const allPass = gatesPassed && agreementOk && confOk && risk.rrOk && risk.riskOk && !risk.dailyLossBreached;
+
+  if(allPass){
+    tag.className = 'tag go';
+    tag.textContent = majority.toUpperCase();
+    headline.textContent = `All conditions met — ${majorityCount}/20 agents agree, ${conf}% confidence.`;
+    reasonsEl.innerHTML = `<b>Trade plan</b><br>Entry ${risk.entry || '—'} · Stop ${risk.stop || '—'} · Target ${risk.target || '—'}<br>Risk $${risk.riskAmount.toFixed(2)} (${risk.riskPct}%) · R:R 1:${risk.rr.toFixed(2)}`;
+  } else {
+    tag.className = 'tag stop';
+    tag.textContent = 'NO TRADE';
+    headline.textContent = 'One or more conditions failed:';
+    reasonsEl.innerHTML = reasons.map(r=>`&bull; ${r}`).join('<br>') || '&bull; Fill in the checklist above';
+  }
+}
+
+async function loadState(){
+  try{
+    const res = await window.storage.get('trade_engine_state', false);
+    if(res && res.value){ state = {...state, ...JSON.parse(res.value)}; }
+  }catch(e){}
+  document.getElementById('balance').value = state.balance;
+  document.getElementById('riskPct').value = state.riskPct;
+  document.getElementById('entry').value = state.entry;
+  document.getElementById('stop').value = state.stop;
+  document.getElementById('target').value = state.target;
+  document.getElementById('direction').value = state.direction;
+  document.getElementById('lossToday').value = state.lossToday;
+  document.getElementById('maxDailyLoss').value = state.maxDailyLoss;
+  document.getElementById('confidence').value = state.confidence;
+  document.getElementById('confVal').textContent = state.confidence + '%';
+  renderGates();
+  renderAgents();
+  evaluate();
+}
+
+async function saveState(){
+  state.balance = parseFloat(document.getElementById('balance').value)||0;
+  state.riskPct = parseFloat(document.getElementById('riskPct').value)||0;
+  state.entry = parseFloat(document.getElementById('entry').value)||0;
+  state.stop = parseFloat(document.getElementById('stop').value)||0;
+  state.target = parseFloat(document.getElementById('target').value)||0;
+  state.direction = document.getElementById('direction').value;
+  state.lossToday = parseFloat(document.getElementById('lossToday').value)||0;
+  state.maxDailyLoss = parseFloat(document.getElementById('maxDailyLoss').value)||0;
+  state.confidence = parseInt(document.getElementById('confidence').value)||0;
+  try{
+    await window.storage.set('trade_engine_state', JSON.stringify(state), false);
+    showToast('Saved');
+  }catch(e){ showToast('Save failed'); }
+  evaluate();
+}
+
+document.getElementById('confidence').addEventListener('input', e=>{
+  document.getElementById('confVal').textContent = e.target.value + '%';
+  state.confidence = parseInt(e.target.value);
+  evaluate();
+});
+['balance','riskPct','entry','stop','target','direction','lossToday','maxDailyLoss'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', evaluate);
+  document.getElementById(id).addEventListener('change', evaluate);
+});
+document.getElementById('saveBtn').addEventListener('click', saveState);
+
+// --- Chart screenshot upload + analysis ---
+let chartBase64 = null, chartMediaType = null;
+
+function handleChartFile(file){
+  if(!file || !file.type.startsWith('image/')) { showToast('Please choose an image file'); return; }
+  chartMediaType = file.type;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    chartBase64 = reader.result.split(',')[1];
+    const preview = document.getElementById('chartPreview');
+    preview.src = reader.result;
+    preview.style.display = 'block';
+    document.getElementById('dropLbl').textContent = file.name;
+    document.getElementById('analyzeRow').style.display = 'flex';
+    document.getElementById('analysisOut').style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+const chartDrop = document.getElementById('drop');
+const chartInput = document.getElementById('chartInput');
+chartDrop.addEventListener('click', ()=>chartInput.click());
+chartInput.addEventListener('change', e=>{ if(e.target.files[0]) handleChartFile(e.target.files[0]); });
+['dragover','dragenter'].forEach(evt=>chartDrop.addEventListener(evt, e=>{e.preventDefault(); chartDrop.classList.add('drag');}));
+['dragleave','drop'].forEach(evt=>chartDrop.addEventListener(evt, e=>{e.preventDefault(); chartDrop.classList.remove('drag');}));
+chartDrop.addEventListener('drop', e=>{ const f = e.dataTransfer.files[0]; if(f) handleChartFile(f); });
+
+document.getElementById('analyzeBtn').addEventListener('click', async ()=>{
+  if(!chartBase64){ showToast('Upload a screenshot first'); return; }
+  const btn = document.getElementById('analyzeBtn');
+  const out = document.getElementById('analysisOut');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Reading chart…';
+  out.style.display = 'block';
+  out.textContent = '';
+  try{
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 1000,
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: chartMediaType, data: chartBase64 } },
+            { type: "text", text: "You're looking at a trading chart screenshot. Describe, in plain factual terms: (1) the visible trend direction, (2) any obvious support/resistance levels or price zones, (3) any clear candlestick or chart patterns, (4) anything notable about volume if shown. Be concise (under 150 words), stick to what's visibly on the chart, don't give a buy/sell recommendation or price target, and note this is a visual read only, not financial advice." }
+          ]
+        }]
+      })
+    });
+    const data = await response.json();
+    const text = (data.content || []).map(b=>b.text||'').join('\n').trim();
+    out.textContent = text || 'No response — try again.';
+  }catch(e){
+    out.textContent = 'Could not analyze the image. Try again.';
+  }
+  btn.disabled = false;
+  btn.textContent = 'Analyze chart';
+});
+
+// --- Chat ---
+let chatHistory = []; // {role, content: string or array of blocks}
+
+function appendBubble(role, text){
+  const log = document.getElementById('chatLog');
+  const b = document.createElement('div');
+  b.className = 'bubble ' + (role==='user' ? 'user' : 'ai');
+  b.textContent = text;
+  log.appendChild(b);
+  log.scrollTop = log.scrollHeight;
+  return b;
+}
+
+async function sendChat(){
+  const input = document.getElementById('chatInput2');
+  const msg = input.value.trim();
+  if(!msg) return;
+  input.value = '';
+  appendBubble('user', msg);
+
+  let content = msg;
+  // On the first message, attach the chart image if one was uploaded
+  if(chatHistory.length === 0 && chartBase64){
+    content = [
+      { type: "image", source: { type: "base64", media_type: chartMediaType, data: chartBase64 } },
+      { type: "text", text: msg }
+    ];
+  }
+  chatHistory.push({ role: "user", content });
+
+  const thinkingBubble = appendBubble('ai', '…');
+  const sendBtn = document.getElementById('chatSendBtn');
+  sendBtn.disabled = true;
+
+  try{
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 1000,
+        system: "You're chatting with someone about a chart screenshot and/or their trade setup in a personal risk tool. Give plain, factual, concise observations (trend, levels, patterns, risk considerations). Never give a definitive buy/sell recommendation or guarantee outcomes — frame things as observations and tradeoffs, and remind them this isn't financial advice when giving directional opinions.",
+        messages: chatHistory
+      })
+    });
+    const data = await response.json();
+    const text = (data.content || []).map(b=>b.text||'').join('\n').trim() || 'No response — try again.';
+    thinkingBubble.textContent = text;
+    chatHistory.push({ role: "assistant", content: text });
+  }catch(e){
+    thinkingBubble.textContent = 'Could not reach the assistant — try again.';
+  }
+  sendBtn.disabled = false;
+}
+
+document.getElementById('chatSendBtn').addEventListener('click', sendChat);
+document.getElementById('chatInput2').addEventListener('keydown', e=>{ if(e.key==='Enter') sendChat(); });
+
+// --- Trade journal ---
+let journal = [];
+
+async function loadJournal(){
+  try{
+    const res = await window.storage.get('trade_journal', false);
+    journal = res && res.value ? JSON.parse(res.value) : [];
+  }catch(e){ journal = []; }
+  renderJournal();
+}
+
+async function saveJournal(){
+  try{ await window.storage.set('trade_journal', JSON.stringify(journal), false); }catch(e){ showToast('Could not save journal'); }
+}
+
+function renderJournal(){
+  const total = journal.length;
+  const closed = journal.filter(j=>j.outcome==='win' || j.outcome==='loss');
+  const wins = closed.filter(j=>j.outcome==='win').length;
+  const winRate = closed.length ? Math.round((wins/closed.length)*100)+'%' : '—';
+  const avgRR = closed.length ? (closed.reduce((s,j)=>s+j.rr,0)/closed.length).toFixed(2) : '—';
+
+  document.getElementById('jTotal').textContent = total;
+  document.getElementById('jWinRate').textContent = winRate;
+  document.getElementById('jAvgRR').textContent = avgRR==='—' ? '—' : '1:'+avgRR;
+
+  const list = document.getElementById('journalList');
+  if(journal.length===0){
+    list.innerHTML = '<div style="color:var(--muted);font-size:12.5px;text-align:center;padding:10px 0;">No trades logged yet.</div>';
+    return;
+  }
+  list.innerHTML = journal.slice().reverse().map(j=>`
+    <div class="jentry" data-id="${j.id}">
+      <div class="row1">
+        <span><span class="dir ${j.direction}">${j.direction.toUpperCase()}</span> <span class="meta">${new Date(j.ts).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span></span>
+        <button class="del" data-del="${j.id}">remove</button>
+      </div>
+      <div class="meta">Entry ${j.entry} · Stop ${j.stop} · Target ${j.target} · R:R 1:${j.rr.toFixed(2)} · Conf ${j.confidence}%</div>
+      <div style="margin-top:6px;">
+        Outcome:
+        <select data-outcome="${j.id}">
+          <option value="open" ${j.outcome==='open'?'selected':''}>Open</option>
+          <option value="win" ${j.outcome==='win'?'selected':''}>Win</option>
+          <option value="loss" ${j.outcome==='loss'?'selected':''}>Loss</option>
+          <option value="breakeven" ${j.outcome==='breakeven'?'selected':''}>Breakeven</option>
+        </select>
+      </div>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('[data-outcome]').forEach(sel=>{
+    sel.addEventListener('change', async e=>{
+      const id = e.target.dataset.outcome;
+      const entry = journal.find(j=>j.id===id);
+      if(entry){ entry.outcome = e.target.value; await saveJournal(); renderJournal(); }
+    });
+  });
+  list.querySelectorAll('[data-del]').forEach(btn=>{
+    btn.addEventListener('click', async e=>{
+      const id = e.target.dataset.del;
+      journal = journal.filter(j=>j.id!==id);
+      await saveJournal(); renderJournal();
+    });
+  });
+}
+
+document.getElementById('logTradeBtn').addEventListener('click', async ()=>{
+  const risk = calcRisk();
+  const buy = state.votes.filter(v=>v==='buy').length;
+  const sell = state.votes.filter(v=>v==='sell').length;
+  const agreementPct = Math.max(buy,sell)/AGENTS.length*100;
+  if(!risk.entry || !risk.stop || !risk.target){
+    showToast('Fill in entry/stop/target first');
+    return;
+  }
+  journal.push({
+    id: Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+    ts: Date.now(),
+    direction: risk.dir,
+    entry: risk.entry, stop: risk.stop, target: risk.target,
+    rr: risk.rr, riskPct: risk.riskPct, confidence: state.confidence,
+    agreementPct: Math.round(agreementPct),
+    outcome: 'open'
+  });
+  await saveJournal();
+  renderJournal();
+  showToast('Trade logged');
+});
+
+loadState();
+loadJournal();
+</script>
+</body>
+</html>
